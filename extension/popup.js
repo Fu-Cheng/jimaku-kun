@@ -9,7 +9,7 @@ chrome.storage.local.get({ server: LOCAL, key: "" }).then((s) => {
   KEY = s.key || "";
   $("server").value = SERVER === LOCAL ? "" : SERVER;
   $("key").value = KEY;
-  if (SERVER !== LOCAL) $("remote").open = true;
+  if (SERVER !== LOCAL || location.search.includes("options") || window.innerWidth > 400) $("remote").open = true;
   refresh();
 });
 

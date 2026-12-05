@@ -41,5 +41,9 @@
   },
   "optional_host_permissions": [
     "http://*/*"
-  ]
+  ],
+  "options_ui": {
+    "page": "popup.html",
+    "open_in_tab": true
+  }
 }
