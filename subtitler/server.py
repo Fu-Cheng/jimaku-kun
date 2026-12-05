@@ -618,9 +618,9 @@ def make_handler(srv: Server, key: str | None):
 
         def _allowed(self) -> bool:
             """Mac 自己連線不用密碼；區域網路裡其他電腦要帶正確的密碼。"""
-            if self.client_address[0] in ("127.0.0.1", "::1"):
+            if not key or self.client_address[0] in ("127.0.0.1", "::1"):
                 return True
-            if key and hmac.compare_digest(self.headers.get("X-Jimaku-Key", ""), key):
+            if hmac.compare_digest(self.headers.get("X-Jimaku-Key", ""), key):
                 return True
             self._send({"error": "密碼不對：請在字幕君選單填入伺服器顯示的連線密碼"}, 403)
             return False
@@ -698,12 +698,16 @@ def main() -> None:
     p.add_argument("--claude-model", default="claude-opus-5-5")
     p.add_argument("--local-model", default="mlx-community/Qwen3.5-4B-MLX-4bit")
     p.add_argument("--asr-model", default="mlx-community/whisper-large-v3-turbo")
-    p.add_argument("--lan", action="store_true",
-                   help="讓同一個區域網路的其他電腦（例如 Linux 上的 Chrome）也能連進來，需要連線密碼")
+    p.add_argument("--local-only", action="store_true",
+                   help="只讓這台 Mac 自己連線（預設是同一個區域網路的其他電腦也能連進來）")
+    p.add_argument("--password", action="store_true",
+                   help="其他電腦連線時要密碼（密碼存在 server_key.txt）")
+    p.add_argument("--lan", action="store_true", help=argparse.SUPPRESS)  # 舊參數，現在是預設
     args = p.parse_args()
+    lan = not args.local_only
 
     key = None
-    if args.lan:
+    if lan and args.password:
         kf = Path(__file__).resolve().parent.parent / "server_key.txt"
         if not kf.exists():
             kf.write_text(secrets.token_urlsafe(9))
@@ -717,13 +721,14 @@ def main() -> None:
         log("載入本地翻譯模型…")
         srv.translator.load()
     threading.Thread(target=srv.worker, daemon=True).start()
-    httpd = ThreadingHTTPServer(("0.0.0.0" if args.lan else "127.0.0.1", args.port), make_handler(srv, key))
+    httpd = ThreadingHTTPServer(("0.0.0.0" if lan else "127.0.0.1", args.port), make_handler(srv, key))
     log(f"字幕君伺服器就緒：http://127.0.0.1:{args.port}  （Ctrl+C 結束）")
-    if args.lan:
-        log("其他電腦的 Chrome 請在字幕君選單填入：")
+    if lan:
+        log("其他電腦的 Chrome 請在字幕君選單的「伺服器設定」填入：")
         for ip in lan_ips():
             log(f"    伺服器位址：http://{ip}:{args.port}")
-        log(f"    連線密碼：{key}")
+        log(f"    連線密碼：{key}" if key else "    連線密碼：不用填")
+        log("（在公共 Wi-Fi 上請加 --local-only，只讓這台 Mac 自己用）")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
