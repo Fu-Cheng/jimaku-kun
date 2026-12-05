@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Browser</title>
+</head>
+<body>
+    <h1>Select a Video to Play</h1>
+    <ul>
+        {% for video in videos %}
+            <li>
+                <form action="/play" method="post">
+                    <input type="hidden" name="video_url" value="{{ video }}">
+                    <button type="submit">{{ video }}</button>
+                </form>
+            </li>
+        {% endfor %}
+    </ul>
+</body>
+</html>

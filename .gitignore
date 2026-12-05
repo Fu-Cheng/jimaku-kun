@@ -1,0 +1,19 @@
+# Python 虛擬環境（1.8GB，用 ./setup.sh 重新建立）
+.venv/
+__pycache__/
+*.pyc
+
+# 區域網路連線密碼（不要上傳！）
+server_key.txt
+
+# 編譯出來的程式（用 audiotap/build.sh 重新編譯）
+audiotap/SystemAudioTap
+
+# 錄音檔、影片
+*.wav
+*.mp4
+*.webm
+legacy/videos/
+
+# macOS
+.DS_Store

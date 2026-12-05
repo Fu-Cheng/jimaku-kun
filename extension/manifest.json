@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "字幕君",
+  "version": "0.1.0",
+  "description": "讀取網頁影片緩衝的聲音，在本機用 Whisper 辨識並翻譯成中文字幕。",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "inject.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "字幕君"
+  },
+  "optional_host_permissions": [
+    "http://*/*"
+  ]
+}
