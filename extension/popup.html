@@ -9,12 +9,19 @@
   .row > b { display: block; font-weight: 600; margin-bottom: 4px; font-size: 12px; color: #555; }
   label { margin-right: 8px; white-space: nowrap; }
   select, input[type=range] { width: 100%; }
-  #status { margin-top: 10px; padding: 6px 8px; border-radius: 6px; background: #f3f3f3; font-size: 12px; line-height: 1.5; }
+  #status { margin-top: 0; padding: 6px 8px; border-radius: 6px; background: #f3f3f3; font-size: 12px; line-height: 1.5; }
   .off { color: #c62828; } .on { color: #2e7d32; }
 </style>
 </head>
 <body>
   <h1>字幕君</h1>
+  <div id="status">連線中…</div>
+  <details id="remote" style="margin:8px 0 12px;padding:6px 8px;border:1px solid #ddd;border-radius:6px">
+    <summary style="cursor:pointer;font-size:13px;font-weight:600">⚙ 伺服器設定（位址、連線密碼）</summary>
+    <div class="row"><b>伺服器位址</b><input id="server" placeholder="http://127.0.0.1:8765" style="width:100%;box-sizing:border-box"></div>
+    <div class="row"><b>連線密碼</b><input id="key" placeholder="同一台電腦不用填" style="width:100%;box-sizing:border-box"></div>
+    <button id="save">儲存</button> <span id="saved" style="font-size:12px"></span>
+  </details>
   <div class="row"><label><input type="checkbox" id="enabled"> 啟用字幕</label></div>
   <div class="row"><label><input type="checkbox" id="waitSubs"> 字幕還沒好就先暫停影片</label></div>
   <div class="row"><b>開始播放前先準備（開頭、往後跳的時候）</b>
@@ -42,13 +49,6 @@
       <option value="off">不翻譯</option>
     </select>
   </div>
-  <div id="status">連線中…</div>
-  <details id="remote" style="margin-top:10px">
-    <summary style="cursor:pointer;font-size:13px;font-weight:600">⚙ 伺服器設定（位址、連線密碼）</summary>
-    <div class="row"><b>伺服器位址</b><input id="server" placeholder="http://127.0.0.1:8765" style="width:100%;box-sizing:border-box"></div>
-    <div class="row"><b>連線密碼</b><input id="key" placeholder="同一台電腦不用填" style="width:100%;box-sizing:border-box"></div>
-    <button id="save">儲存</button> <span id="saved" style="font-size:12px"></span>
-  </details>
   <script src="popup.js"></script>
 </body>
 </html>
