@@ -60,6 +60,7 @@ $("lang").onchange = (e) => config({ lang: e.target.value }).catch(offline);
 $("translator").onchange = (e) => config({ translator: e.target.value }).catch(offline);
 
 function offline() {
+  $("remote").open = true; // 連不到 → 直接打開伺服器設定
   $("status").innerHTML = `<span class="off">● 連不到伺服器</span><br>${SERVER}<br>請在 Mac 的終端機執行 <code>./run_server.sh</code>`;
 }
 
@@ -81,7 +82,11 @@ async function refresh() {
   try {
     const r = await fetch(`${SERVER}/status`, { headers: headers() });
     const j = await r.json();
-    if (j.error) { $("status").innerHTML = `<span class="off">● ${j.error}</span>`; return; }
+    if (j.error) {
+      $("status").innerHTML = `<span class="off">● ${j.error}</span>`;
+      $("remote").open = true; // 密碼錯 → 直接打開伺服器設定
+      return;
+    }
     show(j);
   } catch (e) {
     offline();
