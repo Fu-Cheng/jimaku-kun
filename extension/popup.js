@@ -1,7 +1,7 @@
 const LOCAL = "http://127.0.0.1:8765";
 let SERVER = LOCAL, KEY = "";
 const headers = () => (KEY ? { "X-Jimaku-Key": KEY } : {});
-const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15 };
+const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15, onlyClicked: true };
 const $ = (id) => document.getElementById(id);
 
 chrome.storage.local.get({ server: LOCAL, key: "" }).then((s) => {
@@ -35,6 +35,7 @@ $("save").onclick = async () => {
 chrome.storage.local.get(DEFAULTS).then((s) => {
   $("enabled").checked = s.enabled;
   $("waitSubs").checked = s.waitSubs;
+  $("onlyClicked").checked = s.onlyClicked;
   $("prepSec").value = String(s.prepSec);
   document.querySelector(`input[name=mode][value=${s.mode}]`).checked = true;
   $("fontSize").value = s.fontSize;
@@ -43,6 +44,7 @@ chrome.storage.local.get(DEFAULTS).then((s) => {
 
 $("enabled").onchange = (e) => chrome.storage.local.set({ enabled: e.target.checked });
 $("waitSubs").onchange = (e) => chrome.storage.local.set({ waitSubs: e.target.checked });
+$("onlyClicked").onchange = (e) => chrome.storage.local.set({ onlyClicked: e.target.checked });
 $("prepSec").onchange = (e) => chrome.storage.local.set({ prepSec: Number(e.target.value) });
 for (const r of document.querySelectorAll("input[name=mode]")) {
   r.onchange = () => chrome.storage.local.set({ mode: r.value });
@@ -61,7 +63,7 @@ $("translator").onchange = (e) => config({ translator: e.target.value }).catch(o
 
 function offline() {
   $("remote").open = true; // 連不到 → 直接打開伺服器設定
-  $("status").innerHTML = `<span class="off">● 連不到伺服器</span><br>${SERVER}<br>請在 Mac 的終端機執行 <code>./run_server.sh</code>`;
+  $("status").innerHTML = `<span class="off">● 連不到伺服器</span><br>${SERVER}`;
 }
 
 function show(s) {

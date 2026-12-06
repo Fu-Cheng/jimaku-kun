@@ -23,7 +23,7 @@
   }
   // 擴充功能被重新載入後，舊分頁裡這份程式就失效了：安靜停下，不要一直報錯
   const alive = () => { try { return !!chrome.runtime?.id; } catch (e) { return false; } };
-  const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15 };
+  const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15, onlyClicked: true };
   let settings = { ...DEFAULTS };
 
   const urlToSid = new Map();
@@ -185,9 +185,21 @@
     return isFloating(v) && others.some((o) => areaOf(o) > areaOf(v) * 1.5);
   }
 
+  // 只處理「你自己按播放」的影片：按下播放的那一刻，Chrome 會標記「使用者剛剛有點擊 / 按鍵」
+  // （navigator.userActivation.isActive）；廣告自己自動播放時沒有這個標記 → 不處理。
+  // 被選中之後就一直算數（同一個播放器換下一集也照常）。
+  const clicked = new WeakSet();
+  document.addEventListener("play", (e) => {
+    const v = e.target;
+    if (v instanceof HTMLVideoElement && (!navigator.userActivation || navigator.userActivation.isActive)) clicked.add(v);
+  }, true);
+  let hintVideo = null; // 自動播放、還沒被你按過播放的主要影片：提示一下怎麼開始字幕
+
   let lastPick = null;
   function currentVideo() {
     const vids = [...document.querySelectorAll("video")];
+    hintVideo = null;
+    let hintArea = innerWidth * innerHeight * 0.15;
     let best = null, bestScore = -1;
     for (const v of vids) {
       if (v.readyState === 0) continue;
@@ -202,6 +214,10 @@
       if (IN_FRAME && !audible) continue;
       if (looksLikeAd(v)) continue; // 看起來是廣告的影片：不處理（片頭廣告常常是有聲音的）
       if (isSideVideo(v, vids)) continue; // 角落浮動的小視窗、直播廣告
+      if (settings.onlyClicked && !clicked.has(v)) {
+        if (!IN_FRAME && audible && !v.paused && area > hintArea) { hintVideo = v; hintArea = area; }
+        continue;
+      }
       // 被字幕君暫停等字幕的影片，算作「正在播」；上一次選中、還在播（或在等字幕）的影片加分，
       // 不要因為旁邊別支影片也在播就換過去。你自己按暫停、改播另一支 → 就換到那支
       const playing = !v.paused || holding === v;
@@ -209,6 +225,7 @@
       if (score > bestScore) { best = v; bestScore = score; }
     }
     lastPick = best;
+    if (best) hintVideo = null;
     if (!best) return null;
     // YouTube 播放器正在播廣告 → 不辨識、不翻譯
     if (best.closest(".ad-showing")) return null;
@@ -288,7 +305,8 @@
 
   let lastKey = "";
   function render(force) {
-    const cur = settings.enabled && currentVideo();
+    let cur = settings.enabled && currentVideo();
+    if (!cur && settings.enabled && hintVideo) cur = { video: hintVideo, sid: null, hint: true };
     if (!cur) { box.style.display = "none"; return; }
     const { video, sid } = cur;
     const parent = document.fullscreenElement && document.fullscreenElement.tagName !== "VIDEO"
@@ -305,7 +323,8 @@
     }
 
     let note = "";
-    if (status.offline) note = "字幕君：連不到伺服器（Mac 上執行 ./run_server.sh，或檢查選單裡的伺服器位址）";
+    if (cur.hint) note = "字幕君：這支影片是自動播放的，沒有產生字幕。要字幕的話請按一下暫停再播放";
+    else if (status.offline) note = "字幕君：連不到伺服器";
     else if (status.error) note = "字幕君：" + status.error;
     else if (status.models !== "loaded") note = "字幕君：伺服器閒置太久已釋放模型，正在重新載入（通常十幾秒）…";
     else if (holding === video) note = `字幕君：字幕準備中 ${Math.floor(readyAt(video, sid))} / ${Math.ceil(target)} 秒` +
