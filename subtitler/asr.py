@@ -36,6 +36,14 @@ class WhisperASR:
     def warmup(self) -> None:
         self.transcribe(np.zeros(16000, dtype=np.float32), final=True)
 
+    def unload(self) -> None:
+        """把 whisper 模型從記憶體（GPU）拿掉；下次辨識時會自動重新載入。"""
+        from mlx_whisper.transcribe import ModelHolder
+
+        with MLX_LOCK:
+            ModelHolder.model = None
+            ModelHolder.model_path = None
+
     def _run(self, audio: np.ndarray, final: bool, prompt: str | None,
              language: str | None) -> dict:
         import mlx_whisper

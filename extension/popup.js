@@ -68,6 +68,11 @@ function show(s) {
   $("lang").value = s.lang;
   $("translator").value = s.translator;
   let html = '<span class="on">● 伺服器運作中</span>';
+  const mins = (sec) => sec < 60 ? "不到 1 分鐘" : `${Math.floor(sec / 60)} 分鐘`;
+  if (s.models === "unloaded") html += `<br>模型：已釋放省電（${mins(s.models_since)}前），播影片時會自動重新載入`;
+  else if (s.models === "loading") html += "<br>模型：載入中…";
+  else if (s.models === "loaded") html += "<br>模型：已載入" +
+    (s.idle_minutes ? `（閒置 ${s.idle_minutes} 分鐘會自動釋放）` : "");
   if (s.rate) html += `<br>處理速度：${s.rate} 倍${s.rate < 1 ? "（比播放慢，會需要先等久一點）" : ""}`;
   for (const st of s.streams || []) {
     html += `<br>影片 ${st.t}s：原文領先 ${st.ahead}s，中文領先 ${st.ready ?? "?"}s，共 ${st.subs} 句` +

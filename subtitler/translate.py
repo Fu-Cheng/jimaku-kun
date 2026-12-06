@@ -160,6 +160,12 @@ class LocalTranslator(_Base):
                 with MLX_LOCK:
                     self._model, self._tok = load(self.model_name)
 
+    def unload(self) -> None:
+        from .asr import MLX_LOCK
+
+        with self._load_lock, MLX_LOCK:
+            self._model = self._tok = None
+
     def _complete(self, system: str, user: str, max_tokens: int) -> str:
         from mlx_lm import stream_generate
 

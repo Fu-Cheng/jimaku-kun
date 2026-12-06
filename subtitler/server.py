@@ -12,6 +12,7 @@ API（只聽 127.0.0.1）：
 from __future__ import annotations
 
 import argparse
+import gc
 import hmac
 import json
 import re
@@ -27,7 +28,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 
 from .asr import WhisperASR
-from .translate import has_claude_credentials, make_translator
+from .translate import LocalTranslator, has_claude_credentials, make_translator
 
 SR = 16000
 WINDOW = 30.0        # whisper 一次看 30 秒（反正它本來就會補滿 30 秒）
@@ -399,6 +400,39 @@ class Server:
         # 處理速度統計（最近的工作）：辨識花的時間 / 秒數 / 產生的句數；翻譯花的時間 / 句數
         self.stat_asr: list[tuple[float, float, int]] = []
         self.stat_tr: list[tuple[float, int]] = []
+        # 模型狀態：loaded（在記憶體裡）/ loading（載入中）/ unloaded（閒置太久，已釋放省電）
+        self.models = "unloaded"
+        self.models_at = time.monotonic()  # 上次載入 / 釋放的時間
+        self.last_used = time.monotonic()  # 上次收到影片的請求（/chunk、/subs）
+        self.idle_sec = max(0.0, args.idle_minutes * 60)
+
+    # ----- 模型載入 / 閒置釋放 -----
+    def _local_tr(self):
+        return self.translator if isinstance(self.translator, LocalTranslator) else None
+
+    def load_models(self, reason: str = "") -> None:
+        self.models, t0 = "loading", time.monotonic()
+        log(f"載入模型中…{reason}")
+        try:
+            self.asr.warmup()
+            if self._local_tr():
+                self._local_tr().load()
+        except Exception:
+            self.models, self.models_at = "unloaded", time.monotonic()
+            raise
+        self.models, self.models_at = "loaded", time.monotonic()
+        log(f"模型載入完成（{time.monotonic() - t0:.1f}s）")
+
+    def unload_models(self) -> None:
+        import mlx.core as mx
+
+        self.asr.unload()
+        if self._local_tr():
+            self._local_tr().unload()
+        gc.collect()
+        mx.clear_cache()
+        self.models, self.models_at = "unloaded", time.monotonic()
+        log(f"已經 {self.idle_sec / 60:g} 分鐘沒有影片請求，釋放模型省電（有新影片時會自動重新載入）")
 
     def _set_translator(self, kind: str) -> None:
         if kind == "off":
@@ -419,7 +453,12 @@ class Server:
     def worker(self) -> None:
         while True:
             try:
-                did = self._work_once()
+                idle = time.monotonic() - self.last_used
+                if self.models == "loaded" and self.idle_sec and idle > self.idle_sec:
+                    self.unload_models()
+                if self.models == "unloaded" and idle < 6.0 and time.monotonic() - self.models_at > 3.0:
+                    self.load_models("（有新的影片請求）")
+                did = self.models == "loaded" and self._work_once()
             except Exception as e:
                 traceback.print_exc()
                 did = False
@@ -549,7 +588,18 @@ class Server:
         return True
 
     # ----- HTTP -----
+    def touch(self) -> None:
+        """收到影片的請求：重設閒置計時，模型被釋放了就叫背景執行緒重新載入。"""
+        self.last_used = time.monotonic()
+        if self.models == "unloaded":
+            self.wake.set()
+
+    def model_info(self) -> dict:
+        return {"models": self.models, "models_since": round(time.monotonic() - self.models_at),
+                "idle_minutes": self.idle_sec / 60}
+
     def handle_chunk(self, q: dict, body: bytes) -> dict:
+        self.touch()
         st = self.stream(q["sid"])
         n = int(q.get("initlen") or 0)
         init, media = (body[:n], body[n:]) if 0 < n <= len(body) else split_init(body)
@@ -574,6 +624,7 @@ class Server:
         return {"ok": True}
 
     def handle_subs(self, q: dict) -> dict:
+        self.touch()
         st = self.stream(q["sid"])
         if not st.last_poll:
             log(f"開始處理影片 {st.sid}（播放在 {float(q.get('t', 0)):.0f}s）")
@@ -587,11 +638,12 @@ class Server:
         return {"subs": subs, "ahead": round(st.ahead(), 1),
                 "ready": round(st.ready(self.translator is not None), 1), "rate": self.rate(),
                 "error": st.error,
-                "translator": self.translator_kind}
+                "translator": self.translator_kind, **self.model_info()}
 
     def handle_status(self) -> dict:
         return {
             "ok": True, "rate": self.rate(), "translator": self.translator_kind, "lang": self.lang,
+            **self.model_info(),
             "streams": [{"sid": s.sid, "t": round(s.t, 1), "ahead": round(s.ahead(), 1),
                          "subs": len(s.subs), "error": s.error,
                          "ready": round(s.ready(self.translator is not None), 1),
@@ -606,7 +658,7 @@ class Server:
             log(f"來源語言：{self.lang}")
         if "translator" in body and body["translator"] != self.translator_kind:
             self._set_translator(body["translator"])
-            if body["translator"] == "local":
+            if body["translator"] == "local" and self.models == "loaded":
                 threading.Thread(target=self.translator.load, daemon=True).start()
         return self.handle_status()
 
@@ -700,6 +752,8 @@ def main() -> None:
     p.add_argument("--asr-model", default="mlx-community/whisper-large-v3-turbo")
     p.add_argument("--lan", action="store_true",
                    help="讓同一個區域網路的其他電腦（例如 Linux 上的 Chrome）也能連進來，需要連線密碼")
+    p.add_argument("--idle-minutes", type=float, default=30,
+                   help="這麼多分鐘沒有影片請求就把模型從記憶體釋放（省電），有新請求時自動重新載入；0 = 永不釋放")
     args = p.parse_args()
 
     key = None
@@ -711,11 +765,9 @@ def main() -> None:
         key = kf.read_text().strip()
 
     srv = Server(args)
-    log("載入語音辨識模型…")
-    srv.asr.warmup()
-    if srv.translator_kind == "local":
-        log("載入本地翻譯模型…")
-        srv.translator.load()
+    srv.load_models()
+    if srv.idle_sec:
+        log(f"閒置 {srv.idle_sec / 60:g} 分鐘沒有影片請求會自動釋放模型（--idle-minutes 可調整，0 = 不釋放）")
     threading.Thread(target=srv.worker, daemon=True).start()
     httpd = ThreadingHTTPServer(("0.0.0.0" if args.lan else "127.0.0.1", args.port), make_handler(srv, key))
     log(f"字幕君伺服器就緒：http://127.0.0.1:{args.port}  （Ctrl+C 結束）")

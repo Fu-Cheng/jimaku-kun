@@ -13,7 +13,7 @@
   const audioSids = new Set();
   let latestSid = null;
   const subsBySid = new Map(); // sid → Map(start → sub)
-  let status = { ahead: 0, error: "", offline: false };
+  let status = { ahead: 0, error: "", offline: false, models: "loaded" };
 
   // ---------------- 字幕還沒好就鎖住播放 ----------------
   // 伺服器回報：從播放位置往後「原文＋譯文都準備好」幾秒（ready），以及處理速度 rate
@@ -201,14 +201,15 @@
           let map = subsBySid.get(cur.sid);
           if (!map) subsBySid.set(cur.sid, (map = new Map()));
           for (const s of r.subs || []) map.set(s.start.toFixed(2), s);
-          status = { ahead: r.ahead, error: r.error || "", offline: false };
+          status = { ahead: r.ahead, error: r.error || "", offline: false, models: r.models || "loaded" };
           if (typeof r.rate === "number" && r.rate > 0) rate = r.rate;
           const ready = r.ready ?? r.ahead ?? 0;
           known = { sid: cur.sid, from: t, end: t + ready };
           if (known.end > lastEnd + 0.05 || known.end < lastEnd - 1) lastProgress = Date.now();
+          if (status.models !== "loaded") lastProgress = Date.now(); // 模型載入中不算卡住
           lastEnd = known.end;
         } else {
-          status = { ahead: 0, error: "", offline: true };
+          status = { ahead: 0, error: "", offline: true, models: "loaded" };
         }
       } catch (e) {
         status.offline = true;
@@ -262,6 +263,7 @@
     let note = "";
     if (status.offline) note = "字幕君：連不到伺服器（Mac 上執行 ./run_server.sh，或檢查選單裡的伺服器位址）";
     else if (status.error) note = "字幕君：" + status.error;
+    else if (status.models !== "loaded") note = "字幕君：伺服器閒置太久已釋放模型，正在重新載入（通常十幾秒）…";
     else if (holding === video) note = `字幕君：字幕準備中 ${Math.floor(readyAt(video, sid))} / ${Math.ceil(target)} 秒` +
       (rate ? `（處理速度 ${rate.toFixed(1)} 倍）` : "") + "，好了會自動繼續播放…";
     else if (!video.paused && status.ahead < 1 && !sub) note = "字幕君：處理中…";
