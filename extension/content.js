@@ -4,6 +4,23 @@
 (() => {
   const TAG = "__jimaku__";
   const IN_FRAME = window !== window.top;
+  // 常見廣告公司的網域：整個框框（iframe）都是廣告 → 這一頁的字幕君完全不動作
+  const AD_HOST = /(^|\.)(doubleclick\.net|googlesyndication\.com|googleadservices\.com|imasdk\.googleapis\.com|googletagservices\.com|adnxs\.com|amazon-adsystem\.com|criteo\.com|criteo\.net|taboola\.com|outbrain\.com|teads\.tv|spotxchange\.com|spotx\.tv|springserve\.com|innovid\.com|moatads\.com|adsrvr\.org|pubmatic\.com|rubiconproject\.com|smartadserver\.com|yieldmo\.com|connatix\.com|primis\.tech|aniview\.com|vidazoo\.com|ex\.co|playwire\.com|sharethrough\.com|adform\.net|openx\.net|33across\.com|undertone\.com|seedtag\.com|unrulymedia\.com|vdo\.ai|minutemedia-prebid\.com)$/i;
+  const AD_FRAME = IN_FRAME && AD_HOST.test(location.hostname);
+  if (AD_FRAME) return;
+  // 影片外面包著的框框 id / class 看起來像廣告（ad、ads、advert、preroll、sponsored、ima-ad…）
+  // 單獨的 ad / ads 後面不能接「-」：YouTube 播放器看過廣告後會一直掛著 ad-created、ad-interrupting 這類 class
+  const AD_WORD = /(^|[\s_-])((ad|ads)([\s_]|$)|(advert|adverts|advertisement|advertising|preroll|pre-roll|midroll|sponsor|sponsored|ima-ad-container|vast|adunit|ad-slot|adslot|adbox|ad-container|adcontainer)([\s_-]|$))/i;
+  function looksLikeAd(v) {
+    let el = v, n = 0;
+    while (el && el !== document.body && n++ < 10) {
+      const name = (el.id || "") + " " + (el.getAttribute && el.getAttribute("class") || "");
+      if (AD_WORD.test(name)) return true;
+      if (el.getAttribute && /^(ad|advertisement|廣告)$/i.test(el.getAttribute("aria-label") || "")) return true;
+      el = el.parentElement;
+    }
+    return false;
+  }
   // 擴充功能被重新載入後，舊分頁裡這份程式就失效了：安靜停下，不要一直報錯
   const alive = () => { try { return !!chrome.runtime?.id; } catch (e) { return false; } };
   const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15 };
@@ -164,6 +181,7 @@
       // 嵌在網頁裡的小框框（iframe）常常是廣告：這種只處理「有聲音」的影片
       // （廣告幾乎都是靜音自動播放；你真的在看的嵌入影片會有聲音）
       if (IN_FRAME && !audible) continue;
+      if (looksLikeAd(v)) continue; // 看起來是廣告的影片：不處理（片頭廣告常常是有聲音的）
       const score = (audible ? 4e8 : 0) + (!v.paused ? 2e8 : 0) + Math.min(area, 1.9e8);
       if (score > bestScore) { best = v; bestScore = score; }
     }
