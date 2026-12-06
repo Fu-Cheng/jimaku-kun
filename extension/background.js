@@ -55,7 +55,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     return true;
   }
   if (msg.type === "poll") {
-    const params = new URLSearchParams({ sid: msg.sid, t: msg.t, paused: msg.paused ? "1" : "0" });
+    const params = new URLSearchParams({ sid: msg.sid, t: msg.t, paused: msg.paused ? "1" : "0",
+      active: msg.active === false ? "0" : "1" });
     settingsReady
       .then(() => fetch(`${SERVER}/subs?${params}`, { headers: headers() }))
       .then((r) => {

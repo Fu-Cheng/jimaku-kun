@@ -196,6 +196,8 @@
       try {
         const r = await chrome.runtime.sendMessage({
           type: "poll", sid: cur.sid, t, paused: cur.video.paused,
+          // 真的在看：有聲音，而且正在播放（或被字幕君暫停等字幕）。靜音廣告、你自己按暫停放著都不算
+          active: !cur.video.muted && cur.video.volume > 0 && (!cur.video.paused || holding === cur.video),
         });
         if (r && !r.offline) {
           let map = subsBySid.get(cur.sid);

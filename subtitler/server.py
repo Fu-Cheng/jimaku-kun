@@ -432,7 +432,7 @@ class Server:
         gc.collect()
         mx.clear_cache()
         self.models, self.models_at = "unloaded", time.monotonic()
-        log(f"已經 {self.idle_sec / 60:g} 分鐘沒有影片請求，釋放模型省電（有新影片時會自動重新載入）")
+        log(f"已經 {self.idle_sec / 60:g} 分鐘沒有人在看影片，釋放模型省電（有新影片時會自動重新載入）")
 
     def _set_translator(self, kind: str) -> None:
         if kind == "off":
@@ -457,7 +457,7 @@ class Server:
                 if self.models == "loaded" and self.idle_sec and idle > self.idle_sec:
                     self.unload_models()
                 if self.models == "unloaded" and idle < 6.0 and time.monotonic() - self.models_at > 3.0:
-                    self.load_models("（有新的影片請求）")
+                    self.load_models("（有人開始看影片了）")
                 did = self.models == "loaded" and self._work_once()
             except Exception as e:
                 traceback.print_exc()
@@ -589,7 +589,8 @@ class Server:
 
     # ----- HTTP -----
     def touch(self) -> None:
-        """收到影片的請求：重設閒置計時，模型被釋放了就叫背景執行緒重新載入。"""
+        """有人真的在看影片：重設閒置計時，模型被釋放了就叫背景執行緒重新載入。
+        只有 /subs 帶 active=1 才算；/chunk 不算（廣告影片在背景也會一直送聲音進來）。"""
         self.last_used = time.monotonic()
         if self.models == "unloaded":
             self.wake.set()
@@ -599,7 +600,6 @@ class Server:
                 "idle_minutes": self.idle_sec / 60}
 
     def handle_chunk(self, q: dict, body: bytes) -> dict:
-        self.touch()
         st = self.stream(q["sid"])
         n = int(q.get("initlen") or 0)
         init, media = (body[:n], body[n:]) if 0 < n <= len(body) else split_init(body)
@@ -624,7 +624,8 @@ class Server:
         return {"ok": True}
 
     def handle_subs(self, q: dict) -> dict:
-        self.touch()
+        if q.get("active", "1") == "1":  # 舊版擴充功能沒有這個欄位 → 當作在看
+            self.touch()
         st = self.stream(q["sid"])
         if not st.last_poll:
             log(f"開始處理影片 {st.sid}（播放在 {float(q.get('t', 0)):.0f}s）")
@@ -753,7 +754,7 @@ def main() -> None:
     p.add_argument("--lan", action="store_true",
                    help="讓同一個區域網路的其他電腦（例如 Linux 上的 Chrome）也能連進來，需要連線密碼")
     p.add_argument("--idle-minutes", type=float, default=30,
-                   help="這麼多分鐘沒有影片請求就把模型從記憶體釋放（省電），有新請求時自動重新載入；0 = 永不釋放")
+                   help="這麼多分鐘沒有人在看影片就把模型從記憶體釋放（省電），有新請求時自動重新載入；0 = 永不釋放")
     args = p.parse_args()
 
     key = None
@@ -767,7 +768,7 @@ def main() -> None:
     srv = Server(args)
     srv.load_models()
     if srv.idle_sec:
-        log(f"閒置 {srv.idle_sec / 60:g} 分鐘沒有影片請求會自動釋放模型（--idle-minutes 可調整，0 = 不釋放）")
+        log(f"閒置 {srv.idle_sec / 60:g} 分鐘沒有人在看影片會自動釋放模型（--idle-minutes 可調整，0 = 不釋放）")
     threading.Thread(target=srv.worker, daemon=True).start()
     httpd = ThreadingHTTPServer(("0.0.0.0" if args.lan else "127.0.0.1", args.port), make_handler(srv, key))
     log(f"字幕君伺服器就緒：http://127.0.0.1:{args.port}  （Ctrl+C 結束）")
