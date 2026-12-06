@@ -23,7 +23,7 @@
   }
   // 擴充功能被重新載入後，舊分頁裡這份程式就失效了：安靜停下，不要一直報錯
   const alive = () => { try { return !!chrome.runtime?.id; } catch (e) { return false; } };
-  const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15, onlyClicked: true };
+  const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15, onlyClicked: true, stopAutoplay: false };
   let settings = { ...DEFAULTS };
 
   const urlToSid = new Map();
@@ -189,9 +189,19 @@
   // （navigator.userActivation.isActive）；廣告自己自動播放時沒有這個標記 → 不處理。
   // 被選中之後就一直算數（同一個播放器換下一集也照常）。
   const clicked = new WeakSet();
+  // 「自動暫停不是我按播放的影片」（選單裡打開）：網頁自己開始播的影片直接暫停（廣告、角落小視窗…）。
+  // 例外：滑鼠正停在那支影片上（網站的「滑鼠移過去預覽」）→ 照常播。
+  let mouseX = -1, mouseY = -1;
+  document.addEventListener("mousemove", (e) => { mouseX = e.clientX; mouseY = e.clientY; }, { capture: true, passive: true });
+  const underMouse = (v) => {
+    const r = v.getBoundingClientRect();
+    return mouseX >= r.left && mouseX <= r.right && mouseY >= r.top && mouseY <= r.bottom;
+  };
   document.addEventListener("play", (e) => {
     const v = e.target;
-    if (v instanceof HTMLVideoElement && (!navigator.userActivation || navigator.userActivation.isActive)) clicked.add(v);
+    if (!(v instanceof HTMLVideoElement)) return;
+    if (!navigator.userActivation || navigator.userActivation.isActive) { clicked.add(v); return; }
+    if (settings.enabled && settings.stopAutoplay && !clicked.has(v) && !underMouse(v)) v.pause();
   }, true);
   let hintVideo = null; // 自動播放、還沒被你按過播放的主要影片：提示一下怎麼開始字幕
 

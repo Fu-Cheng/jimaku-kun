@@ -1,7 +1,7 @@
 const LOCAL = "http://127.0.0.1:8765";
 let SERVER = LOCAL, KEY = "";
 const headers = () => (KEY ? { "X-Jimaku-Key": KEY } : {});
-const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15, onlyClicked: true };
+const DEFAULTS = { enabled: true, mode: "both", fontSize: 28, waitSubs: true, prepSec: 15, onlyClicked: true, stopAutoplay: false };
 const $ = (id) => document.getElementById(id);
 
 chrome.storage.local.get({ server: LOCAL, key: "" }).then((s) => {
@@ -36,6 +36,7 @@ chrome.storage.local.get(DEFAULTS).then((s) => {
   $("enabled").checked = s.enabled;
   $("waitSubs").checked = s.waitSubs;
   $("onlyClicked").checked = s.onlyClicked;
+  $("stopAutoplay").checked = s.stopAutoplay;
   $("prepSec").value = String(s.prepSec);
   document.querySelector(`input[name=mode][value=${s.mode}]`).checked = true;
   $("fontSize").value = s.fontSize;
@@ -45,6 +46,7 @@ chrome.storage.local.get(DEFAULTS).then((s) => {
 $("enabled").onchange = (e) => chrome.storage.local.set({ enabled: e.target.checked });
 $("waitSubs").onchange = (e) => chrome.storage.local.set({ waitSubs: e.target.checked });
 $("onlyClicked").onchange = (e) => chrome.storage.local.set({ onlyClicked: e.target.checked });
+$("stopAutoplay").onchange = (e) => chrome.storage.local.set({ stopAutoplay: e.target.checked });
 $("prepSec").onchange = (e) => chrome.storage.local.set({ prepSec: Number(e.target.value) });
 for (const r of document.querySelectorAll("input[name=mode]")) {
   r.onchange = () => chrome.storage.local.set({ mode: r.value });
