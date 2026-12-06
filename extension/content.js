@@ -181,7 +181,7 @@
   function isSideVideo(v, vids) {
     const others = vids.filter((o) => o !== v && o.readyState > 0);
     if (!others.length) return false; // 網頁上只有這一支（例如 YouTube 的迷你播放器）→ 照常處理
-    if (!isFinite(v.duration) && others.some((o) => isFinite(o.duration) && o.duration > 0)) return true;
+    if (v.duration === Infinity && others.some((o) => isFinite(o.duration) && o.duration > 0)) return true;
     return isFloating(v) && others.some((o) => areaOf(o) > areaOf(v) * 1.5);
   }
 
@@ -197,10 +197,30 @@
     const r = v.getBoundingClientRect();
     return mouseX >= r.left && mouseX <= r.right && mouseY >= r.top && mouseY <= r.bottom;
   };
+  // 在影片上點過（按播放鈕、點畫面）→ 這支就算你要看的，之後不管多久才真的開始播都算
+  // （例如按了播放先跳廣告、關掉廣告才開始播；或切到別的分頁再回來，網站自己繼續播）。
+  // 角落浮動的小影片除外：去點它的關閉鈕不算。
+  // 有些網站按了播放才建立 <video>：記住最後一次點的位置，1 分鐘內在那個位置開始播的影片也算。
+  let lastDown = null;
+  const markIfClicked = (v, x, y) => {
+    const r = v.getBoundingClientRect();
+    const vids = [...document.querySelectorAll("video")];
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && !isSideVideo(v, vids)) clicked.add(v);
+  };
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.isTrusted) return;
+    lastDown = { x: e.clientX, y: e.clientY, t: Date.now() };
+    for (const v of document.querySelectorAll("video")) markIfClicked(v, e.clientX, e.clientY);
+  }, { capture: true, passive: true });
   document.addEventListener("play", (e) => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement)) return;
-    if (!navigator.userActivation || navigator.userActivation.isActive) { clicked.add(v); return; }
+    // 剛剛有點擊 / 按鍵就開始播 → 算你的（但角落浮動的小影片趁你剛點完就開始播，不算）
+    if (!navigator.userActivation || navigator.userActivation.isActive) {
+      if (!isSideVideo(v, [...document.querySelectorAll("video")])) { clicked.add(v); return; }
+    }
+    if (lastDown && Date.now() - lastDown.t < 60000) markIfClicked(v, lastDown.x, lastDown.y);
+    if (clicked.has(v)) return;
     if (settings.enabled && settings.stopAutoplay && !clicked.has(v) && !underMouse(v)) v.pause();
   }, true);
   let hintVideo = null; // 自動播放、還沒被你按過播放的主要影片：提示一下怎麼開始字幕
