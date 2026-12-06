@@ -167,6 +167,25 @@
   //   1. 有聲音的優先（旁邊的廣告幾乎都是靜音自動播放）
   //   2. 正在播放的優先
   //   3. 畫面上看得到的面積最大的
+  // 角落浮動的小視窗廣告（常見是直播視訊廣告）：固定在畫面上（position: fixed）的小影片、
+  // 或是沒有結尾的直播影片 —— 只要網頁上還有別支正常的影片，就不處理它
+  function isFloating(v) {
+    let el = v, n = 0;
+    while (el && el !== document.body && n++ < 12) {
+      if (getComputedStyle(el).position === "fixed") return true;
+      el = el.parentElement;
+    }
+    return false;
+  }
+  const areaOf = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
+  function isSideVideo(v, vids) {
+    const others = vids.filter((o) => o !== v && o.readyState > 0);
+    if (!others.length) return false; // 網頁上只有這一支（例如 YouTube 的迷你播放器）→ 照常處理
+    if (!isFinite(v.duration) && others.some((o) => isFinite(o.duration) && o.duration > 0)) return true;
+    return isFloating(v) && others.some((o) => areaOf(o) > areaOf(v) * 1.5);
+  }
+
+  let lastPick = null;
   function currentVideo() {
     const vids = [...document.querySelectorAll("video")];
     let best = null, bestScore = -1;
@@ -182,9 +201,14 @@
       // （廣告幾乎都是靜音自動播放；你真的在看的嵌入影片會有聲音）
       if (IN_FRAME && !audible) continue;
       if (looksLikeAd(v)) continue; // 看起來是廣告的影片：不處理（片頭廣告常常是有聲音的）
-      const score = (audible ? 4e8 : 0) + (!v.paused ? 2e8 : 0) + Math.min(area, 1.9e8);
+      if (isSideVideo(v, vids)) continue; // 角落浮動的小視窗、直播廣告
+      // 被字幕君暫停等字幕的影片，算作「正在播」；上一次選中、還在播（或在等字幕）的影片加分，
+      // 不要因為旁邊別支影片也在播就換過去。你自己按暫停、改播另一支 → 就換到那支
+      const playing = !v.paused || holding === v;
+      const score = (audible ? 4e8 : 0) + (playing ? 2e8 : 0) + (v === lastPick && playing ? 1.5e8 : 0) + Math.min(area, 1.9e8);
       if (score > bestScore) { best = v; bestScore = score; }
     }
+    lastPick = best;
     if (!best) return null;
     // YouTube 播放器正在播廣告 → 不辨識、不翻譯
     if (best.closest(".ad-showing")) return null;
