@@ -31,6 +31,7 @@
 ```bash
 ./run_server.sh            # 開著這個終端機視窗不要關
 ./run_server.sh --lang ja  # 指定影片語言會比較準
+./run_server.sh --translator claude  # 改用 Claude 翻譯（預設是本地模型，完全離線）
 ```
 然後在 Chrome **自己按播放**就好。點工具列上的「字幕君」圖示，可以切換顯示模式（原文＋中文／只中文／只原文）、字體大小、影片語言、翻譯引擎，也能看到處理速度、目前已經處理到影片的哪裡。
 
@@ -87,11 +88,11 @@
 
 ## 模式 B 的使用方式
 ```bash
-./run.sh                       # 擷取系統聲音，翻譯引擎自動選擇
+./run.sh                       # 擷取系統聲音，用本地模型翻譯（預設）
 ./run.sh --lang ja             # 指定來源語言：比較準，也比較快（省掉語言偵測）
 ./run.sh --mode zh             # 只顯示中文（both / zh / src）
 ./run.sh --translator claude --claude-model claude-haiku-5-5   # 用 Haiku：延遲最低、最便宜
-./run.sh --translator local    # 完全離線
+./run.sh --translator auto     # 有 Claude 登入資料就用 Claude，沒有就用本地模型
 ./run.sh --no-ui               # 不開視窗，在終端機印字幕
 ./run.sh --source file:影片.mp4 --no-ui   # 用檔案測試
 ```

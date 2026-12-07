@@ -18,7 +18,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--lang", default="auto", help="來源語言：auto / ja / en / ko …（指定會比較準）")
     p.add_argument("--mode", default="both", choices=["both", "zh", "src"],
                    help="字幕顯示：both 原文＋中文 / zh 只中文 / src 只原文")
-    p.add_argument("--translator", default="auto", choices=["auto", "claude", "local", "off"],
+    p.add_argument("--translator", default="local", choices=["auto", "claude", "local", "off"],
                    help="auto：有 Claude 憑證就用 Claude，否則用本地模型")
     p.add_argument("--claude-model", default="claude-opus-5-5",
                    help="例如 claude-opus-5-5（預設）或 claude-haiku-5-5（更快更便宜）")

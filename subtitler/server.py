@@ -747,7 +747,8 @@ def main() -> None:
     p = argparse.ArgumentParser(prog="subtitler.server", description="字幕君擴充功能用的本機伺服器")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--lang", default="auto")
-    p.add_argument("--translator", default="auto", choices=["auto", "claude", "local", "off"])
+    p.add_argument("--translator", default="local", choices=["auto", "claude", "local", "off"],
+                   help="翻譯引擎：local 本地模型（預設）、claude、auto（有 Claude 登入資料就用 Claude）、off 不翻譯")
     p.add_argument("--claude-model", default="claude-opus-5-5")
     p.add_argument("--local-model", default="mlx-community/Qwen3.5-4B-MLX-4bit")
     p.add_argument("--asr-model", default="mlx-community/whisper-large-v3-turbo")
